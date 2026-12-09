@@ -1,0 +1,24 @@
+# 实例运行参数（复制到 processing/<your_run_id>/run.yaml 后填写）
+run_id: "example-run"
+slug: "cyber-me"
+
+# 原始聊天导出文件路径（支持 .json / .csv / .jsonl；兼容 ts/timestamp/time 字段与 quote 引用）
+chat_export_path: "processing/example-run/00_raw/chat_export.jsonl"
+
+# 角色标识（必须与导出文件中的 sender 字段一致；保留真实昵称，不强制匿名）
+target_sender: "Me"
+partner_sender: "Friend"
+
+# 切段与抽样参数
+session_gap_minutes: 45
+recent_window_days: 365
+max_high_signal_sessions: 160
+sealed_eval_count: 18
+random_seed: 42
+
+# 隐私红线：默认仅拦截硬凭证（手机号/身份证/银行卡/密码/API Key），完整保留双方姓名、昵称与共同梗
+enable_hard_pii_redaction: true
+
+# 可选私人黑名单（默认留空；仅当你明确想排除某段私密往事时填写）
+exclude_keywords: []
+exclude_date_ranges: []  # 示例: ["2025-03-01..2025-03-10"]

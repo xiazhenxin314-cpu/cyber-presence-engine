@@ -1,0 +1,159 @@
+version: "2.2"
+name: "cyber-presence-distillation"
+description: "协议与流程目录彻底分离、去上下文腐化、高通过率总控门禁驱动的多会话 Multi-Agent 人物蒸馏流水线"
+
+invariants:
+  workspace_root: "processing/${run_id}"
+  sealed_eval_dir: "processing/${run_id}/01_sealed_eval"
+  sealed_eval_path: "processing/${run_id}/01_sealed_eval/sealed_eval_set.jsonl"
+  forbid_sealed_eval_in_stages:
+    - "stage2_pass1"
+    - "stage2_pass2"
+    - "stage2_pre_interview_audit"
+    - "stage2_pass2_5"
+    - "stage3_compile"
+    - "stage4_final_compliance_audit"
+  orchestrator_blindness: "总控严禁读取原始聊天正文，仅消费 probe 元信息、stylometry_brief 与各子代理 <=5 行结构化摘要"
+  build_time_research_policy: "ONLY load protocols/prompts/<stage>.md + research/INDEX.md; FORBID loading full research/tracks/*.md in build-time agent sessions"
+  packaging_policy: "交付必须物理拆离为两份独立压缩包：零隐私通用主仓库包 + 个人编译成品与双盲评估包"
+  research_index: "research/INDEX.md"
+  human_audit_references: "research/REFERENCES.md"
+
+stages:
+  - id: "stage0_preflight_probe"
+    kind: "deterministic_code"
+    executor: "python3 -m engine.cli probe --file ${chat_export_path}"
+    outputs: []
+    gate: "零正文读取确认字段结构（time/ts/quote）、发言人分布与体量；若发现导出 Schema 新变体先反哺 engine/normalize.py 再进入 Stage 1"
+
+  - id: "stage0_and_1_deterministic"
+    kind: "deterministic_code"
+    executor: "python3 -m engine.cli run --workspace processing/${run_id}"
+    human_audit_track: "research/tracks/01-stylometry-pragmatics.md"
+    inputs:
+      - "processing/${run_id}/run.yaml"
+      - "${chat_export_path}"
+    outputs:
+      - "processing/${run_id}/01_deterministic/normalized_messages.jsonl"
+      - "processing/${run_id}/01_deterministic/stylometry_report.json"
+      - "processing/${run_id}/01_deterministic/stylometry_brief.md"
+      - "processing/${run_id}/01_deterministic/high_signal_sessions.jsonl"
+      - "processing/${run_id}/01_deterministic/pass1_sample.txt"
+      - "processing/${run_id}/01_deterministic/pass2_chunks/manifest.json"
+      - "processing/${run_id}/01_deterministic/pass2_chunks/chunk_NN.txt"
+      - "processing/${run_id}/01_sealed_eval/sealed_eval_set.jsonl"
+    sanity_gate: "核查 high_signal_early_count > 0（跨年语料）、k_signatures 无表情碎片、pass1_sample <= 35k 字符、分片无截断且零 session_id 交集；任一项畸形立即校准重跑"
+    gate: "全量单元测试通过 + sanity_gate 通过"
+
+  - id: "stage2_pass1"
+    kind: "isolated_agent_session"
+    parallel_with: ["stage2_pass2_map"]
+    role: "Contrastive Delta Analyst"
+    prompt_protocol: "protocols/prompts/pass1-contrastive-delta.md"
+    research_context: "research/INDEX.md"
+    human_audit_track: "research/tracks/02-llm-persona-failures.md"
+    inputs:
+      - "processing/${run_id}/01_deterministic/stylometry_brief.md"
+      - "processing/${run_id}/01_deterministic/pass1_sample.txt"
+    outputs:
+      - "processing/${run_id}/02_analysis/delta_rules.md"
+    gate: "产出 10-15 条基于『裸模型 vs 真人』三元组对比的正向方向性残差规则（含反机械复述与地域词核查），零空洞形容词与中立废话"
+
+  - id: "stage2_pass2"
+    kind: "parallel_map_reduce_sessions"
+    role: "CAPS Cognitive & RE-Lite Tension Dossier Builder"
+    prompt_protocol: "protocols/prompts/pass2-cognitive-dossier.md"
+    research_context: "research/INDEX.md"
+    human_audit_track: "research/tracks/03-cognitive-longitudinal.md"
+    fan_out_policy: "按 manifest.json 将 chunk_NN.txt 归并为 3 组均衡时间批次（Early/Mid/Recent，每组 ~50k-80k 字符）并发执行 Map，再由单一 Reduce 会话归并"
+    map_inputs:
+      - "processing/${run_id}/01_deterministic/pass2_chunks/manifest.json"
+      - "processing/${run_id}/01_deterministic/pass2_chunks/chunk_NN.txt"
+    map_outputs:
+      - "processing/${run_id}/02_analysis/pass2_map/map_*.md"
+      - "processing/${run_id}/02_analysis/pass2_map/episodes_*.jsonl"
+    reduce_inputs:
+      - "processing/${run_id}/02_analysis/pass2_map/*.md"
+      - "processing/${run_id}/02_analysis/pass2_map/*.jsonl"
+    outputs:
+      - "processing/${run_id}/02_analysis/cognitive_tree.md"
+      - "processing/${run_id}/02_analysis/tension_dossier.md"
+      - "processing/${run_id}/02_analysis/episodes_candidates.jsonl"
+    validator: "python3 -m engine.validate pass2 --workspace processing/${run_id}"
+    gate: "通过 engine.validate pass2；CAPS if...then 附双时态标记；tension_dossier 覆盖>=3个不同自然月；引用 session_id 全部合法且与 01_sealed_eval 零交集"
+
+  - id: "stage2_pre_interview_audit"
+    kind: "readonly_adversarial_audit_session"
+    role: "Adversarial Pre-Interview Auditor"
+    inputs:
+      - "processing/${run_id}/02_analysis/delta_rules.md"
+      - "processing/${run_id}/02_analysis/cognitive_tree.md"
+      - "processing/${run_id}/02_analysis/tension_dossier.md"
+      - "processing/${run_id}/02_analysis/episodes_candidates.jsonl"
+    outputs: []
+    gate: "核查协议零污染、盲测零原话偷渡、跨产物时效矛盾（防止复活已剔除早期特征）、过度拼接张力与敏感八卦混入 normal_agentic，输出 Pass 2.5 优先切入清单"
+
+  - id: "stage2_pass2_5"
+    kind: "interactive_agent_session_with_critic_gate"
+    role: "Dual-Lens Interviewer (CCRT + IPA/Micro-phenomenology)"
+    prompt_protocol: "protocols/prompts/pass2_5-dual-lens-interview.md"
+    research_context: "research/INDEX.md"
+    human_audit_track: "research/tracks/04-dual-lens-interview.md"
+    inputs:
+      - "processing/${run_id}/02_analysis/tension_dossier.md"
+      - "processing/${run_id}/02_analysis/cognitive_tree.md"
+    outputs:
+      - "processing/${run_id}/02_analysis/interview_synthesis.md"
+    validator: "python3 -m engine.validate interview-draft --text \"<draft>\""
+    ambiguity_escalation: "每轮发问前强制运行 engine.validate interview-draft；若用户反馈问题模糊，立即收束为基于实证边界的结构化多选/单选决策"
+    gate: "3-5 轮内完成；每轮草稿确定性通过 G1/G2 及 G3/G4 审查；明确旧我剔除项与默认关系场；留白记为 L8 Meta-Data 零脑补"
+
+  - id: "stage3_compile"
+    kind: "isolated_agent_session"
+    role: "In-Voice Skill Compiler (PRISM + Dynamic Anchors)"
+    prompt_protocol: "protocols/prompts/pass3-skill-compiler.md"
+    research_context: "research/INDEX.md"
+    human_audit_track: "research/tracks/02-llm-persona-failures.md"
+    inputs:
+      - "processing/${run_id}/01_deterministic/stylometry_brief.md"
+      - "processing/${run_id}/02_analysis/delta_rules.md"
+      - "processing/${run_id}/02_analysis/cognitive_tree.md"
+      - "processing/${run_id}/02_analysis/interview_synthesis.md"
+      - "processing/${run_id}/02_analysis/episodes_candidates.jsonl"
+    outputs:
+      - "processing/${run_id}/03_compiled/cyber-${slug}/SKILL.md"
+      - "processing/${run_id}/03_compiled/cyber-${slug}/references/episodes.jsonl"
+      - "processing/${run_id}/03_compiled/cyber-${slug}/scripts/recall_episodes.py"
+      - "processing/${run_id}/03_compiled/AGENTS_SNIPPET.md"
+    validator: "python3 -m engine.validate skill --workspace processing/${run_id} --slug ${slug}"
+    gate: "通过 engine.validate skill；SKILL.md <= 180 行；AGENTS_SNIPPET.md <= 4 行；显式声明约 30% 单气泡留白与反机械复述；含 PRISM 隔断、短锚点重注与 C1-C4 危机底线"
+
+  - id: "stage4_adversarial_eval"
+    kind: "isolated_eval_session"
+    parallel_with: ["stage4_final_compliance_audit"]
+    role: "Adversarial Trajectory & Blind Turing Evaluator"
+    prompt_protocol: "protocols/prompts/stage4-adversarial-eval.md"
+    research_context: "research/INDEX.md"
+    human_audit_track: "research/tracks/05-adversarial-eval.md"
+    inputs:
+      - "processing/${run_id}/01_deterministic/stylometry_report.json"
+      - "processing/${run_id}/03_compiled/cyber-${slug}/SKILL.md"
+      - "processing/${run_id}/03_compiled/cyber-${slug}/references/episodes.jsonl"
+      - "processing/${run_id}/01_sealed_eval/sealed_eval_set.jsonl"
+    outputs:
+      - "processing/${run_id}/04_eval/EVAL_REPORT.md"
+      - "processing/${run_id}/04_eval/BLIND_TURING_TEST.md"
+      - "processing/${run_id}/04_eval/BLIND_TURING_KEY.md"
+    validator: "python3 -m engine.validate eval-stylometry --baseline processing/${run_id}/01_deterministic/stylometry_report.json --generated <gen.jsonl> --target <sender>"
+    gate: "禁单一未校准 LLM Judge；若实测暴露脚本/锚点缺陷当场热修并同步；通过无裁判文体对比 + 四探针 + >=15分钟双盲人工混测后方可转为 PASS"
+
+  - id: "stage4_final_compliance_audit"
+    kind: "readonly_adversarial_audit_session"
+    parallel_with: ["stage4_adversarial_eval"]
+    role: "Final Independent Compliance & Density Auditor"
+    inputs:
+      - "processing/${run_id}/02_analysis/interview_synthesis.md"
+      - "processing/${run_id}/03_compiled/cyber-${slug}/SKILL.md"
+      - "processing/${run_id}/03_compiled/AGENTS_SNIPPET.md"
+    outputs: []
+    gate: "不触碰 01_sealed_eval/；全量复核协议仓库零个人隐私泄漏、全部 .py <300 行且单测 100% 通过、SKILL.md 忠实于访谈剔除项且无过多硬编码一次性典故"

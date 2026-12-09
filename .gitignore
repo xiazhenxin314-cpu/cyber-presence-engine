@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# All private processing runs & personal chat data MUST stay out of version control
+processing/
+workspaces/*
+!workspaces/_template/
+!workspaces/_template/**
+
+# OS
+.DS_Store
+Thumbs.db
