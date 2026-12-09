@@ -54,6 +54,20 @@ class TestCyberPresenceEngineV21(unittest.TestCase):
         self.assertEqual(normalized[1]["quote"]["text"], "密码:[SECRET]")
         self.assertEqual(normalized[2]["msg_type"], "media_or_link")
 
+    def test_redact_card_number_skips_urls_and_doi_suffix(self) -> None:
+        # A bare 16-19 digit run is still a bank card and must be masked.
+        self.assertEqual(redact_hard_pii("卡号6222021234567890123别外传"), "卡号[CARD_NUM]别外传")
+
+        # The same digit shape inside a link or a DOI suffix is an identifier, so it stays intact.
+        untouched = [
+            "订单 https://example.com/order/1234567890123456789 你看了吗",
+            "链接 http://shop.example.cn/item?id=6222021234567890123",
+            "参考 DOI: 10.1177/019394598801000204 这篇",
+            "另外 10.1080/17482620500478405 也行",
+        ]
+        for raw in untouched:
+            self.assertEqual(redact_hard_pii(raw), raw)
+
     def test_stylometry_recent_180d_emoji_separation_and_brief(self) -> None:
         base_ts = 1760000000
         msgs = [

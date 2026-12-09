@@ -22,10 +22,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+# Long digit runs are identifiers, not credentials, when they live inside a link or a DOI
+# suffix (e.g. https://example.com/order/1234567890123456789, 10.1177/019394598801000204).
+# Card numbers are therefore matched separately from the patterns below, so those spans can be skipped.
+CARD_NUM_RE = re.compile(r"(?<!\d)\d{16,19}(?!\d)")
+PROTECTED_SPAN_RE = re.compile(r"https?://\S+|www\.\S+|(?<![\d.])10\.\d{4,9}/\S+", re.IGNORECASE)
+
 HARD_PII_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)"), "[PHONE]"),
     (re.compile(r"(?<!\d)[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)"), "[ID_CARD]"),
-    (re.compile(r"(?<!\d)\d{16,19}(?!\d)"), "[CARD_NUM]"),
     (
         re.compile(r"(?<![A-Za-z0-9_])(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})(?![A-Za-z0-9_])"),
         "[API_KEY]",
@@ -46,12 +51,27 @@ def is_pure_ellipsis(text: str) -> bool:
     return bool(PURE_ELLIPSIS_RE.match(text.strip()))
 
 
+def _redact_card_numbers(text: str) -> str:
+    """Mask 16-19 digit runs that are not part of a URL or DOI suffix."""
+    if not CARD_NUM_RE.search(text):
+        return text
+    protected = [m.span() for m in PROTECTED_SPAN_RE.finditer(text)]
+
+    def _mask(match: re.Match[str]) -> str:
+        start = match.start()
+        if any(low <= start < high for low, high in protected):
+            return match.group(0)
+        return "[CARD_NUM]"
+
+    return CARD_NUM_RE.sub(_mask, text)
+
+
 def redact_hard_pii(text: str) -> str:
     """Redact hard credentials/PII while preserving personal names and nicknames."""
     result = text
     for pattern, repl in HARD_PII_PATTERNS:
         result = pattern.sub(repl, result)
-    return result
+    return _redact_card_numbers(result)
 
 
 def _parse_timestamp(value: Any) -> float | None:
